@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lucha
+      POSTGRES_PASSWORD: lucha_dev
+      POSTGRES_DB: lucha_libro
+    ports:
+      - "5432:5432"
+    volumes:
+      - lucha_postgres_data:/var/lib/postgresql/data
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lucha -d lucha_libro"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  lucha_postgres_data:

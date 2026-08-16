@@ -1,0 +1,25 @@
+import Link from "next/link";
+import { logoutAction } from "@/app/actions/auth";
+
+const links = [
+  ["Dashboard", "/admin/dashboard"],
+  ["Historias", "/admin/stories"],
+  ["Nueva historia", "/admin/stories/new"],
+  ["Usuarios", "/admin/users"],
+  ["Evaluaciones", "/admin/feedback"],
+  ["Analytics", "/admin/analytics"],
+  ["Exportar datos", "/admin/export"],
+  ["Configuración", "/admin/settings"],
+] as const;
+
+export function AdminNav() {
+  return (
+    <aside className="border-b border-stone-200 bg-ink text-stone-100 md:fixed md:inset-y-0 md:w-64 md:border-b-0">
+      <div className="p-6"><p className="text-xs uppercase tracking-[0.25em] text-stone-400">Lucha Libro</p><p className="mt-1 text-xl font-bold">Metrics</p></div>
+      <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:block md:space-y-1">
+        {links.map(([label, href]) => <Link key={href} href={href} className="block whitespace-nowrap rounded-lg px-3 py-2 text-sm hover:bg-white/10">{label}</Link>)}
+      </nav>
+      <form action={logoutAction} className="px-3 pb-5 md:absolute md:inset-x-0 md:bottom-0"><button className="w-full rounded-lg px-3 py-2 text-left text-sm text-stone-300 hover:bg-white/10">Cerrar sesión</button></form>
+    </aside>
+  );
+}
