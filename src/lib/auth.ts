@@ -52,6 +52,7 @@ export const getCurrentUser = cache(async function getCurrentUser() {
           name: true,
           username: true,
           role: true,
+          profileColor: true,
           isActive: true,
           createdAt: true,
           updatedAt: true,

@@ -1,8 +1,9 @@
-import { PrismaClient, StorySource, StoryStatus, UserRole } from "@prisma/client";
+import { PrismaClient, StoryPromptType, StoryRequestStatus, StorySource, StoryStatus, UserColor, UserRole } from "@prisma/client";
 import { hashPassword } from "../src/lib/password";
 import { REACTIONS } from "../src/lib/constants";
 
 const prisma = new PrismaClient();
+const readerColors = [UserColor.CORAL, UserColor.GOLD, UserColor.LEAF, UserColor.MINT, UserColor.SKY] as const;
 
 const stories = [
   { title: "El reloj de la azotea", word1: "reloj", word2: "azotea", emotionWord: "nostalgia", source: StorySource.FRIENDS, content: "El reloj dejó de funcionar la tarde en que vaciaron la casa. Desde la azotea, Elena escuchó todavía su tic tac mezclado con las campanas del barrio. No quiso corregirlo. Algunas horas merecen quedarse donde fueron felices." },
@@ -20,19 +21,19 @@ async function main() {
     throw new Error("Define SEED_ADMIN_PASSWORD y SEED_READER_PASSWORD con al menos 12 caracteres.");
   }
   await prisma.$transaction([
-    prisma.feedbackReaction.deleteMany(), prisma.storyFeedback.deleteMany(), prisma.story.updateMany({ data: { currentRevisionId: null } }), prisma.storyRevision.deleteMany(), prisma.story.deleteMany(), prisma.session.deleteMany(), prisma.loginThrottle.deleteMany(), prisma.user.deleteMany(), prisma.reaction.deleteMany(),
+    prisma.feedbackReaction.deleteMany(), prisma.storyFeedback.deleteMany(), prisma.storyComment.deleteMany(), prisma.storyRequest.deleteMany(), prisma.story.updateMany({ data: { currentRevisionId: null } }), prisma.storyRevision.deleteMany(), prisma.story.deleteMany(), prisma.session.deleteMany(), prisma.loginThrottle.deleteMany(), prisma.user.deleteMany(), prisma.reaction.deleteMany(),
   ]);
 
   const [adminHash, readerHash] = await Promise.all([hashPassword(adminPassword), hashPassword(readerPassword)]);
   const admin = await prisma.user.create({ data: { name: "Administrador", username: (process.env.SEED_ADMIN_USERNAME || "admin").toLowerCase(), passwordHash: adminHash, role: UserRole.ADMIN } });
-  const readers = await Promise.all(["Mau", "Vargas", "Sebastián", "Callejas", "Ulises"].map((name) => prisma.user.create({ data: { name, username: name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), passwordHash: readerHash, role: UserRole.READER } })));
+  const readers = await Promise.all(["Mau", "Vargas", "Sebastián", "Callejas", "Ulises"].map((name, index) => prisma.user.create({ data: { name, username: name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), passwordHash: readerHash, role: UserRole.READER, profileColor: readerColors[index] } })));
   const reactions = await Promise.all(REACTIONS.map(([code, label], index) => prisma.reaction.create({ data: { code, label, displayOrder: index + 1 } })));
   const reactionByCode = new Map(reactions.map((reaction) => [reaction.code, reaction.id]));
   const createdStories = [];
   for (let index = 0; index < stories.length; index += 1) {
     const data = stories[index];
     const story = await prisma.story.create({ data: { storyCode: `HIS-${String(index + 1).padStart(4, "0")}`, createdById: admin.id, status: index === 5 ? StoryStatus.DRAFT : StoryStatus.PUBLISHED, publishedAt: index === 5 ? null : new Date(Date.UTC(2026, 6, index + 1)) } });
-    const revision = await prisma.storyRevision.create({ data: { storyId: story.id, version: 1, title: data.title, content: data.content, word1: data.word1, word2: data.word2, emotionWord: data.emotionWord, writingTimeSeconds: 240 + index * 10, source: data.source, promptProviderUserId: readers[index % readers.length].id, createdById: admin.id } });
+    const revision = await prisma.storyRevision.create({ data: { storyId: story.id, version: 1, title: data.title, content: data.content, promptType: StoryPromptType.LEGACY_WORDS_EMOTION, word1: data.word1, word2: data.word2, emotionWord: data.emotionWord, writingTimeSeconds: 240 + index * 10, source: data.source, promptProviderUserId: readers[index % readers.length].id, createdById: admin.id } });
     createdStories.push(await prisma.story.update({ where: { id: story.id }, data: { currentRevisionId: revision.id }, include: { currentRevision: true } }));
   }
   const values = [
@@ -46,6 +47,17 @@ async function main() {
       await prisma.feedbackReaction.createMany({ data: codes.map((code) => ({ feedbackId: feedback.id, reactionId: reactionByCode.get(code)! })) });
     }
   }
+  for (let storyIndex = 0; storyIndex < 4; storyIndex += 1) {
+    const story = createdStories[storyIndex];
+    for (let readerIndex = 0; readerIndex < Math.max(1, 4 - storyIndex); readerIndex += 1) {
+      await prisma.storyComment.create({ data: { storyId: story.id, storyRevisionId: story.currentRevisionId!, userId: readers[readerIndex].id, content: `La imagen central de ${story.currentRevision!.title} funciona porque orienta mi lectura. Como posibilidad de mejora, desarrollaría un poco más la decisión final del personaje.` } });
+    }
+  }
+  await prisma.storyRequest.createMany({ data: [
+    { requesterId: readers[0].id, place: "Un mercado nocturno", objectWord: "espejo", emotionWord: "asombro" },
+    { requesterId: readers[2].id, place: "Una estación espacial", objectWord: "maleta", emotionWord: "nostalgia" },
+    { requesterId: readers[4].id, place: "Un cine vacío", objectWord: "fotografía", emotionWord: "inquietud", status: StoryRequestStatus.DECLINED, resolvedAt: new Date(Date.UTC(2026, 7, 20)) },
+  ] });
   await prisma.$executeRawUnsafe(`SELECT setval('story_code_seq', 6, true)`);
   console.log(`Seed completo: admin, ${readers.length} lectores, ${createdStories.length} historias.`);
 }

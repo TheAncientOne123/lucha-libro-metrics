@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 export default async function EditStoryPage({ params }: { params: Promise<{ storyCode: string }> }) {
   const { storyCode } = await params;
   const [story, readers] = await Promise.all([
-    db.story.findUnique({ where: { storyCode }, include: { currentRevision: true, _count: { select: { feedback: true } } } }),
+    db.story.findUnique({ where: { storyCode }, include: { currentRevision: true, _count: { select: { feedback: true, comments: true } } } }),
     db.user.findMany({ where: { role: UserRole.READER }, select: { id: true, name: true, username: true, isActive: true }, orderBy: [{ isActive: "desc" }, { name: "asc" }] }),
   ]);
   if (!story?.currentRevision) notFound();
@@ -20,7 +20,7 @@ export default async function EditStoryPage({ params }: { params: Promise<{ stor
         {story.status !== StoryStatus.PUBLISHED && <form action={changeStoryStatusAction.bind(null, story.storyCode, StoryStatus.PUBLISHED)}><button className="button-primary">Publicar</button></form>}
         {story.status === StoryStatus.PUBLISHED && <form action={changeStoryStatusAction.bind(null, story.storyCode, StoryStatus.DRAFT)}><button className="button-secondary">Despublicar</button></form>}
         {story.status !== StoryStatus.ARCHIVED && <form action={changeStoryStatusAction.bind(null, story.storyCode, StoryStatus.ARCHIVED)}><button className="button-secondary">Archivar</button></form>}
-        <form action={deleteStoryAction.bind(null, story.storyCode)}><button className="button-danger">{story.publishedAt || story._count.feedback ? "Archivar de forma segura" : "Eliminar borrador"}</button></form>
+        <form action={deleteStoryAction.bind(null, story.storyCode)}><button className="button-danger">{story.publishedAt || story._count.feedback || story._count.comments ? "Archivar de forma segura" : "Eliminar borrador"}</button></form>
       </div>
       {story.status === StoryStatus.ARCHIVED ? <div className="card p-6 text-stone-600">Las historias archivadas conservan sus datos y no se pueden editar.</div> : <StoryForm storyCode={story.storyCode} initial={story.currentRevision} readers={readers} />}
     </div>

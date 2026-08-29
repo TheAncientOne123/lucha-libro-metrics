@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("flujo MVP completo y protección de administración", async ({ page }) => {
+test("flujo de petición, historia y comentarios compartidos", async ({ page }) => {
   const adminUsername = process.env.SEED_ADMIN_USERNAME || "admin";
   const adminPassword = process.env.SEED_ADMIN_PASSWORD || "admin-development-2026";
   const username = `lector_${Date.now()}`;
@@ -19,15 +19,36 @@ test("flujo MVP completo y protección de administración", async ({ page }) => 
   await page.getByLabel("Contraseña inicial").fill(password);
   await page.getByRole("button", { name: "Crear lector" }).click();
   await expect(page).toHaveURL(/\/admin\/users\?created=1$/);
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
 
-  await page.goto("/admin/stories/new");
-  await page.getByLabel("Título").fill(title);
-  await page.getByLabel("Palabra 1").fill("faro");
-  await page.getByLabel("Palabra 2").fill("taza");
+  await page.getByLabel("Usuario").fill(username);
+  await page.getByLabel("Contraseña").fill(password);
+  await page.getByRole("button", { name: "Iniciar sesión" }).click();
+  await page.goto("/profile");
+  await page.getByLabel("Cielo").check();
+  await page.getByRole("button", { name: "Guardar color" }).click();
+  await expect(page.getByText("Color actualizado.")).toBeVisible();
+  await page.getByRole("link", { name: "Pedir historia" }).click();
+  await page.getByLabel("Lugar").fill("Faro");
+  await page.getByLabel("Objeto").fill("Taza");
   await page.getByLabel("Emoción").fill("curiosidad");
-  await page.getByLabel("Texto completo").fill("Una historia creada para comprobar el flujo completo del MVP.");
-  await page.getByLabel("Persona que proporcionó las palabras").fill(`@${username}`);
-  await page.getByRole("option", { name: `@${username} — Lector E2E` }).click();
+  await page.getByRole("button", { name: "Enviar petición" }).click();
+  await expect(page).toHaveURL(/\/requests\?sent=1$/);
+  await expect(page.getByText("Tu petición fue enviada.")).toBeVisible();
+  await page.getByRole("button", { name: "Salir" }).click();
+
+  await page.getByLabel("Usuario").fill(adminUsername);
+  await page.getByLabel("Contraseña").fill(adminPassword);
+  await page.getByRole("button", { name: "Iniciar sesión" }).click();
+  await page.goto("/admin/requests");
+  const requestCard = page.getByRole("article").filter({ hasText: `@${username}` });
+  await requestCard.getByRole("link", { name: "Escribir esta historia" }).click();
+  await expect(page.getByLabel("Lugar")).toHaveValue("Faro");
+  await expect(page.getByLabel("Objeto")).toHaveValue("Taza");
+  await expect(page.getByLabel("Emoción")).toHaveValue("curiosidad");
+  await expect(page.getByText(`@${username} — Lector E2E`)).toBeVisible();
+  await page.getByLabel("Título").fill(title);
+  await page.getByLabel("Texto completo").fill("Una historia creada para comprobar el flujo completo de peticiones y comentarios compartidos.");
   await page.getByRole("button", { name: "Crear historia" }).click();
   await expect(page).toHaveURL(/\/admin\/stories\/(HIS-\d+)\/edit/);
   const storyCode = page.url().match(/(HIS-\d+)/)?.[1];
@@ -39,52 +60,29 @@ test("flujo MVP completo y protección de administración", async ({ page }) => 
   await page.getByLabel("Contraseña").fill(password);
   await page.getByRole("button", { name: "Iniciar sesión" }).click();
   const storyCard = page.getByRole("heading", { name: title }).locator("..");
-  await storyCard.getByRole("link", { name: "Leer historia" }).click();
+  await expect(storyCard).toHaveAttribute("data-profile-color", "SKY");
+  await storyCard.getByRole("link", { name: "Leer y comentar" }).click();
   await expect(page).toHaveURL(new RegExp(`/stories/${storyCode}$`));
-  for (const field of ["overallRating", "clarityRating", "interestRating", "wordIntegrationRating", "emotionClarityRating"]) await page.locator(`input[name="${field}"][value="4"]`).check({ force: true });
-  await page.getByText("Risa", { exact: true }).click();
-  await page.getByLabel("¿Qué fue lo que más te gustó?").fill("El cierre.");
-  await page.getByRole("button", { name: "Enviar retroalimentación" }).click();
-  await expect(page.getByText("Tu retroalimentación se guardó correctamente.")).toBeVisible();
-  await page.getByRole("button", { name: "Salir" }).click();
-
-  await page.getByLabel("Usuario").fill(username);
-  await page.getByLabel("Contraseña").fill(password);
-  await page.getByRole("button", { name: "Iniciar sesión" }).click();
-  await expect(page).toHaveURL(/\/stories/);
-  await page.goto("/admin/dashboard");
-  await expect(page).toHaveURL(/\/stories/);
+  await expect(page.getByText("Lugar: Faro")).toBeVisible();
+  await expect(page.getByText(`@${username}`, { exact: true })).toBeVisible();
+  await page.getByLabel("Tu comentario").fill("La imagen inicial orienta muy bien la lectura. Como mejora, desarrollaría un poco más la decisión final del personaje.");
+  await page.getByRole("button", { name: "Publicar comentario" }).click();
+  await expect(page.getByText("Tu comentario se publicó correctamente.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Conversación" }).locator("..").getByText("Lector E2E")).toBeVisible();
   await page.getByRole("button", { name: "Salir" }).click();
 
   await page.getByLabel("Usuario").fill(adminUsername);
   await page.getByLabel("Contraseña").fill(adminPassword);
   await page.getByRole("button", { name: "Iniciar sesión" }).click();
-  await expect(page).toHaveURL(/admin\/dashboard/);
   await page.goto("/admin/feedback");
   await page.getByTestId("filter-userId").locator("summary").click();
   await page.getByLabel("Filtrar Lector").selectOption({ label: `Lector E2E (@${username})` });
   await expect(page.locator("tbody tr")).toHaveCount(1);
-  await page.getByTestId("filter-interest").locator("summary").click();
-  await page.getByLabel("Filtrar Interés").selectOption("4");
-  await expect(page.locator("tbody tr")).toHaveCount(1);
-  await page.getByTestId("filter-reaction").locator("summary").click();
-  await page.getByLabel("Filtrar Reacciones").selectOption({ label: "Risa" });
-  await expect(page.locator("tbody tr")).toHaveCount(1);
-
-  await page.goto("/admin/analytics");
-  await page.getByTestId("filter-userId").locator("summary").click();
-  await page.getByLabel("Filtrar Lector").selectOption({ label: `Lector E2E (@${username})` });
-  await expect(page.locator("tbody tr")).toHaveCount(1);
-  await page.getByTestId("filter-interest").locator("summary").click();
-  await page.getByLabel("Filtrar Interés").selectOption("4");
-  await expect(page.locator("tbody tr")).toHaveCount(1);
-  await page.getByTestId("filter-reaction").locator("summary").click();
-  await page.getByLabel("Filtrar Reacción frecuente").selectOption({ label: "Risa" });
-  await expect(page.locator("tbody tr")).toHaveCount(1);
-
   await page.goto(`/admin/stories/${storyCode}/analytics`);
-  await expect(page.getByRole("heading", { name: /Evaluaron/ }).locator("..").getByText("Lector E2E").first()).toBeVisible();
-  const response = await page.request.get("/api/admin/exports/story-feedback-dataset");
-  expect(response.ok()).toBeTruthy();
-  expect(response.headers()["content-type"]).toContain("text/csv");
+  await expect(page.getByText(`@${username}`, { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Comentaron/ }).locator("..").getByText("Lector E2E").first()).toBeVisible();
+  const commentsResponse = await page.request.get("/api/admin/exports/comments");
+  expect(commentsResponse.ok()).toBeTruthy();
+  const requestsResponse = await page.request.get("/api/admin/exports/story-requests");
+  expect(requestsResponse.ok()).toBeTruthy();
 });

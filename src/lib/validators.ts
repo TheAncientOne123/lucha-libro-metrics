@@ -1,4 +1,4 @@
-import { StorySource } from "@prisma/client";
+import { StoryPromptType, StorySource, UserColor } from "@prisma/client";
 import { z } from "zod";
 
 const optionalText = (max: number) =>
@@ -35,19 +35,34 @@ export const updateUserSchema = z.object({
   isActive: z.boolean(),
 });
 
+export const profileColorSchema = z.nativeEnum(UserColor);
+
+const storyFields = {
+  title: z.string().trim().min(1, "El título es obligatorio.").max(160),
+  emotionWord: z.string().trim().min(1, "La emoción es obligatoria.").max(80),
+  content: z.string().trim().min(1, "La historia no puede estar vacía.").max(50_000),
+  writingMinutes: z.coerce.number().int().min(0).max(5).nullable(),
+  writingSeconds: z.coerce.number().int().min(0).max(59).nullable(),
+  source: z.nativeEnum(StorySource).nullable(),
+  promptProviderUserId: z.string().uuid("Elige un lector registrado."),
+  notes: optionalText(5_000),
+};
+
 export const storySchema = z
-  .object({
-    title: z.string().trim().min(1, "El título es obligatorio.").max(160),
-    word1: z.string().trim().min(1, "La primera palabra es obligatoria.").max(80),
-    word2: z.string().trim().min(1, "La segunda palabra es obligatoria.").max(80),
-    emotionWord: z.string().trim().min(1, "La emoción es obligatoria.").max(80),
-    content: z.string().trim().min(1, "La historia no puede estar vacía.").max(50_000),
-    writingMinutes: z.coerce.number().int().min(0).max(5).nullable(),
-    writingSeconds: z.coerce.number().int().min(0).max(59).nullable(),
-    source: z.nativeEnum(StorySource).nullable(),
-    promptProviderUserId: z.string().uuid("Elige un lector registrado."),
-    notes: optionalText(5_000),
-  })
+  .discriminatedUnion("promptType", [
+    z.object({
+      ...storyFields,
+      promptType: z.literal(StoryPromptType.LEGACY_WORDS_EMOTION),
+      word1: z.string().trim().min(1, "La primera palabra es obligatoria.").max(80),
+      word2: z.string().trim().min(1, "La segunda palabra es obligatoria.").max(80),
+    }),
+    z.object({
+      ...storyFields,
+      promptType: z.literal(StoryPromptType.PLACE_OBJECT_EMOTION),
+      place: z.string().trim().min(1, "El lugar es obligatorio.").max(120),
+      objectWord: z.string().trim().min(1, "El objeto es obligatorio.").max(80),
+    }),
+  ])
   .refine(
     (value) => {
       if (value.writingMinutes == null && value.writingSeconds == null) return true;
@@ -56,29 +71,23 @@ export const storySchema = z
     { message: "El tiempo no puede superar 05:00.", path: ["writingMinutes"] },
   );
 
-const rating = z.coerce.number().int().min(1).max(5);
-
-export const feedbackSchema = z
-  .object({
-    overallRating: rating,
-    clarityRating: rating,
-    interestRating: rating,
-    wordIntegrationRating: rating,
-    emotionClarityRating: rating,
-    reactionIds: z.array(z.string().uuid()).max(15),
-    otherReactionId: z.string().uuid().nullable(),
-    otherText: optionalText(200),
-    likedMost: optionalText(5_000),
-    improvementSuggestion: optionalText(5_000),
-    additionalFeedback: optionalText(5_000),
-  })
-  .superRefine((value, context) => {
-    if (value.otherReactionId && value.reactionIds.includes(value.otherReactionId) && !value.otherText) {
-      context.addIssue({ code: "custom", path: ["otherText"], message: "Describe la otra reacción." });
-    }
-  });
-
 export type StoryInput = z.infer<typeof storySchema>;
+
+export const commentSchema = z.object({
+  content: z
+    .string()
+    .trim()
+    .min(30, "Escribe al menos 30 caracteres para desarrollar la idea.")
+    .max(3_000, "El comentario no puede superar 3000 caracteres."),
+});
+
+export const storyRequestSchema = z.object({
+  place: z.string().trim().min(1, "El lugar es obligatorio.").max(120),
+  objectWord: z.string().trim().min(1, "El objeto es obligatorio.").max(80),
+  emotionWord: z.string().trim().min(1, "La emoción es obligatoria.").max(80),
+});
+
+export type StoryRequestInput = z.infer<typeof storyRequestSchema>;
 
 export function writingTimeFromInput(input: StoryInput) {
   if (input.writingMinutes == null && input.writingSeconds == null) return null;

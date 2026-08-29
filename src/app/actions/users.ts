@@ -3,10 +3,20 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, requireReader } from "@/lib/auth";
 import { ActionState, validationState } from "@/lib/action-state";
-import { createReader, resetReaderPassword, updateReader } from "@/lib/services/user-service";
-import { formBoolean, passwordSchema, updateUserSchema, userSchema } from "@/lib/validators";
+import { createReader, resetReaderPassword, updateOwnProfileColor, updateReader } from "@/lib/services/user-service";
+import { formBoolean, passwordSchema, profileColorSchema, updateUserSchema, userSchema } from "@/lib/validators";
+
+export async function updateOwnColorAction(_state: ActionState, formData: FormData): Promise<ActionState> {
+  const reader = await requireReader();
+  const parsed = profileColorSchema.safeParse(formData.get("profileColor"));
+  if (!parsed.success) return validationState(parsed.error);
+  await updateOwnProfileColor(reader.id, parsed.data);
+  revalidatePath("/profile");
+  revalidatePath("/stories");
+  return { ok: true, message: "Color actualizado." };
+}
 
 export async function createUserAction(_state: ActionState, formData: FormData): Promise<ActionState> {
   await requireAdmin();

@@ -39,7 +39,7 @@ export function PromptProviderPicker({
 
   return (
     <div className="relative">
-      <label className="label" htmlFor="promptProviderSearch">Persona que proporcionó las palabras</label>
+      <label className="label" htmlFor="promptProviderSearch">Persona que proporcionó el prompt</label>
       <input type="hidden" name="promptProviderUserId" value={selectedId} />
       <input
         className="input"

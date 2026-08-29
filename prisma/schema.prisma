@@ -12,6 +12,17 @@ enum UserRole {
   READER
 }
 
+enum UserColor {
+  CORAL
+  GOLD
+  LEAF
+  MINT
+  SKY
+  LAVENDER
+  PINK
+  PEACH
+}
+
 enum StoryStatus {
   DRAFT
   PUBLISHED
@@ -26,45 +37,59 @@ enum StorySource {
   OTHER
 }
 
+enum StoryPromptType {
+  LEGACY_WORDS_EMOTION
+  PLACE_OBJECT_EMOTION
+}
+
+enum StoryRequestStatus {
+  PENDING
+  FULFILLED
+  DECLINED
+}
+
 model User {
-  id                String          @id @default(uuid()) @db.Uuid
-  name              String          @db.VarChar(100)
-  username          String          @unique @db.VarChar(32)
-  passwordHash      String
-  role              UserRole       @default(READER)
-  isActive          Boolean         @default(true)
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
-  deactivatedAt     DateTime?
-  sessions          Session[]
-  storiesCreated    Story[]         @relation("StoryCreator")
-  revisionsCreated  StoryRevision[] @relation("RevisionCreator")
+  id                      String          @id @default(uuid()) @db.Uuid
+  name                    String          @db.VarChar(100)
+  username                String          @unique @db.VarChar(32)
+  passwordHash            String
+  role                    UserRole        @default(READER)
+  profileColor            UserColor       @default(CORAL)
+  isActive                Boolean         @default(true)
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+  deactivatedAt           DateTime?
+  sessions                Session[]
+  storiesCreated          Story[]         @relation("StoryCreator")
+  revisionsCreated        StoryRevision[] @relation("RevisionCreator")
   promptProvidedRevisions StoryRevision[] @relation("PromptProvider")
-  feedback          StoryFeedback[]
+  storyRequests           StoryRequest[]  @relation("StoryRequestRequester")
+  feedback                StoryFeedback[]
+  comments                StoryComment[]
 
   @@index([role, isActive])
 }
 
 model Session {
-  id        String   @id @default(uuid()) @db.Uuid
-  tokenHash String   @unique @db.Char(64)
-  userId    String   @db.Uuid
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  id         String   @id @default(uuid()) @db.Uuid
+  tokenHash  String   @unique @db.Char(64)
+  userId     String   @db.Uuid
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
   lastSeenAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([expiresAt])
 }
 
 model LoginThrottle {
-  id              String   @id @default(uuid()) @db.Uuid
-  keyHash         String   @unique @db.Char(64)
-  attempts        Int      @default(0)
-  windowStartedAt DateTime @default(now())
+  id              String    @id @default(uuid()) @db.Uuid
+  keyHash         String    @unique @db.Char(64)
+  attempts        Int       @default(0)
+  windowStartedAt DateTime  @default(now())
   blockedUntil    DateTime?
-  updatedAt       DateTime @updatedAt
+  updatedAt       DateTime  @updatedAt
 
   @@index([blockedUntil])
 }
@@ -83,61 +108,105 @@ model Story {
   currentRevision   StoryRevision?  @relation("CurrentStoryRevision", fields: [currentRevisionId], references: [id], onDelete: SetNull)
   revisions         StoryRevision[] @relation("StoryRevisions")
   feedback          StoryFeedback[]
+  comments          StoryComment[]
+  request           StoryRequest?
 
   @@index([status, publishedAt])
   @@index([createdById])
 }
 
 model StoryRevision {
-  id                  String       @id @default(uuid()) @db.Uuid
-  storyId             String       @db.Uuid
-  version             Int
-  title               String       @db.VarChar(160)
-  content             String
-  word1               String       @db.VarChar(80)
-  word2               String       @db.VarChar(80)
-  emotionWord         String       @db.VarChar(80)
-  writingTimeSeconds  Int?
-  source              StorySource?
-  promptProviderUserId String?      @db.Uuid
-  promptProvider       User?        @relation("PromptProvider", fields: [promptProviderUserId], references: [id], onDelete: Restrict)
+  id                   String          @id @default(uuid()) @db.Uuid
+  storyId              String          @db.Uuid
+  version              Int
+  title                String          @db.VarChar(160)
+  content              String
+  promptType           StoryPromptType @default(LEGACY_WORDS_EMOTION)
+  word1                String?         @db.VarChar(80)
+  word2                String?         @db.VarChar(80)
+  place                String?         @db.VarChar(120)
+  objectWord           String?         @db.VarChar(80)
+  emotionWord          String          @db.VarChar(80)
+  writingTimeSeconds   Int?
+  source               StorySource?
+  promptProviderUserId String?         @db.Uuid
+  promptProvider       User?           @relation("PromptProvider", fields: [promptProviderUserId], references: [id], onDelete: Restrict)
   /// Campo legado para revisiones creadas antes de vincular proveedores con usuarios.
-  promptProviderName  String?      @db.VarChar(120)
-  notes               String?
-  createdById         String       @db.Uuid
-  createdAt           DateTime     @default(now())
-  story               Story        @relation("StoryRevisions", fields: [storyId], references: [id], onDelete: Cascade)
-  createdBy           User         @relation("RevisionCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  currentForStory     Story?        @relation("CurrentStoryRevision")
-  feedback            StoryFeedback[]
+  promptProviderName   String?         @db.VarChar(120)
+  notes                String?
+  createdById          String          @db.Uuid
+  createdAt            DateTime        @default(now())
+  story                Story           @relation("StoryRevisions", fields: [storyId], references: [id], onDelete: Cascade)
+  createdBy            User            @relation("RevisionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  currentForStory      Story?          @relation("CurrentStoryRevision")
+  feedback             StoryFeedback[]
+  comments             StoryComment[]
 
   @@unique([storyId, version])
   @@index([storyId, createdAt])
   @@index([emotionWord])
   @@index([word1])
   @@index([word2])
+  @@index([place])
+  @@index([objectWord])
   @@index([promptProviderUserId])
 }
 
+model StoryRequest {
+  id          String             @id @default(uuid()) @db.Uuid
+  requesterId String             @db.Uuid
+  place       String             @db.VarChar(120)
+  objectWord  String             @db.VarChar(80)
+  emotionWord String             @db.VarChar(80)
+  status      StoryRequestStatus @default(PENDING)
+  storyId     String?            @unique @db.Uuid
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  resolvedAt  DateTime?
+  requester   User               @relation("StoryRequestRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  story       Story?             @relation(fields: [storyId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@index([requesterId, createdAt])
+}
+
+model StoryComment {
+  id              String        @id @default(uuid()) @db.Uuid
+  storyId         String        @db.Uuid
+  storyRevisionId String        @db.Uuid
+  userId          String        @db.Uuid
+  content         String
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  story           Story         @relation(fields: [storyId], references: [id], onDelete: Restrict)
+  storyRevision   StoryRevision @relation(fields: [storyRevisionId], references: [id], onDelete: Restrict)
+  user            User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([storyId, userId])
+  @@index([storyId, createdAt])
+  @@index([storyRevisionId])
+  @@index([userId, createdAt])
+}
+
 model StoryFeedback {
-  id                       String             @id @default(uuid()) @db.Uuid
-  storyId                  String             @db.Uuid
-  storyRevisionId          String             @db.Uuid
-  userId                   String             @db.Uuid
-  overallRating            Int
-  clarityRating            Int
-  interestRating           Int
-  wordIntegrationRating    Int
-  emotionClarityRating     Int
-  likedMost                String?
-  improvementSuggestion    String?
-  additionalFeedback       String?
-  createdAt                DateTime           @default(now())
-  updatedAt                DateTime           @updatedAt
-  story                    Story               @relation(fields: [storyId], references: [id], onDelete: Restrict)
-  storyRevision            StoryRevision       @relation(fields: [storyRevisionId], references: [id], onDelete: Restrict)
-  user                     User                @relation(fields: [userId], references: [id], onDelete: Restrict)
-  reactions                FeedbackReaction[]
+  id                    String             @id @default(uuid()) @db.Uuid
+  storyId               String             @db.Uuid
+  storyRevisionId       String             @db.Uuid
+  userId                String             @db.Uuid
+  overallRating         Int
+  clarityRating         Int
+  interestRating        Int
+  wordIntegrationRating Int
+  emotionClarityRating  Int
+  likedMost             String?
+  improvementSuggestion String?
+  additionalFeedback    String?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  story                 Story              @relation(fields: [storyId], references: [id], onDelete: Restrict)
+  storyRevision         StoryRevision      @relation(fields: [storyRevisionId], references: [id], onDelete: Restrict)
+  user                  User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  reactions             FeedbackReaction[]
 
   @@unique([storyId, userId])
   @@index([storyRevisionId])

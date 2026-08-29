@@ -1,13 +1,34 @@
 import "server-only";
 
-import { UserRole } from "@prisma/client";
+import { UserColor, UserRole } from "@prisma/client";
 import { db } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { USER_COLOR_VALUES } from "@/lib/user-colors";
 
 export async function createReader(input: { name: string; username: string; password: string; isActive: boolean }) {
   const { password, ...userData } = input;
-  return db.user.create({
-    data: { ...userData, passwordHash: await hashPassword(password), role: UserRole.READER },
+  const passwordHash = await hashPassword(password);
+  return db.$transaction(async (tx) => {
+    const readers = await tx.user.findMany({
+      where: { role: UserRole.READER },
+      select: { profileColor: true },
+    });
+    const usage = new Map<UserColor, number>(USER_COLOR_VALUES.map((color) => [color, 0]));
+    for (const reader of readers) usage.set(reader.profileColor, (usage.get(reader.profileColor) ?? 0) + 1);
+    const profileColor = USER_COLOR_VALUES.reduce((selected, color) =>
+      (usage.get(color) ?? 0) < (usage.get(selected) ?? 0) ? color : selected,
+    );
+    return tx.user.create({
+      data: { ...userData, passwordHash, role: UserRole.READER, profileColor },
+    });
+  });
+}
+
+export function updateOwnProfileColor(id: string, profileColor: UserColor) {
+  return db.user.update({
+    where: { id, role: UserRole.READER, isActive: true },
+    data: { profileColor },
+    select: { id: true, profileColor: true },
   });
 }
 

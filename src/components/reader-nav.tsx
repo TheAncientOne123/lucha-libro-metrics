@@ -8,8 +8,9 @@ export function ReaderNav({ name }: { name: string }) {
         <Link href="/stories"><span className="font-serif text-xl font-bold">Lucha Libro</span></Link>
         <nav className="flex items-center gap-2 text-sm">
           <Link className="rounded-lg px-3 py-2 hover:bg-stone-100" href="/stories">Historias</Link>
-          <Link className="hidden rounded-lg px-3 py-2 hover:bg-stone-100 sm:block" href="/stories?view=pending">Pendientes</Link>
-          <Link className="hidden rounded-lg px-3 py-2 hover:bg-stone-100 sm:block" href="/stories?view=evaluated">Evaluadas</Link>
+          <Link className="rounded-lg px-3 py-2 hover:bg-stone-100" href="/requests">Pedir historia</Link>
+          <Link className="hidden rounded-lg px-3 py-2 hover:bg-stone-100 sm:block" href="/stories?view=uncommented">Por comentar</Link>
+          <Link className="hidden rounded-lg px-3 py-2 hover:bg-stone-100 sm:block" href="/stories?view=commented">Comentadas</Link>
           <Link className="rounded-lg px-3 py-2 hover:bg-stone-100" href="/profile">{name}</Link>
           <form action={logoutAction}><button className="rounded-lg px-3 py-2 text-stone-500 hover:bg-stone-100">Salir</button></form>
         </nav>

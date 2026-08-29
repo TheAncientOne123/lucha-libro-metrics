@@ -1,6 +1,6 @@
 # Lucha Libro Metrics
 
-Plataforma privada para publicar historias cortas, recopilar retroalimentación estructurada y exportar datasets listos para pandas, estadística y futuros análisis con ML o LLM.
+Plataforma privada para publicar historias cortas, conversar sobre ellas con un grupo de lectores y exportar datasets listos para pandas y futuros análisis con ML o LLM. Las evaluaciones estructuradas de la primera etapa se conservan como histórico de solo lectura.
 
 ## Requisitos
 
@@ -38,7 +38,7 @@ npm run db:deploy
 npm run db:seed
 ```
 
-El seed exige `SEED_ADMIN_PASSWORD` y `SEED_READER_PASSWORD` de al menos 12 caracteres. Recrea los datos de desarrollo, crea `admin`, cinco lectores, seis historias y evaluaciones ficticias. No reutilices esas claves en producción.
+El seed exige `SEED_ADMIN_PASSWORD` y `SEED_READER_PASSWORD` de al menos 12 caracteres. Recrea los datos de desarrollo, crea `admin`, cinco lectores, seis historias históricas, peticiones, comentarios y evaluaciones ficticias anteriores. No reutilices esas claves en producción.
 
 6. Inicia el proyecto:
 
@@ -46,7 +46,7 @@ El seed exige `SEED_ADMIN_PASSWORD` y `SEED_READER_PASSWORD` de al menos 12 cara
 npm run dev
 ```
 
-Abre [http://localhost:3000](http://localhost:3000).
+Abre [http://localhost:3001](http://localhost:3001).
 
 ## Variables de entorno
 
@@ -56,15 +56,38 @@ Abre [http://localhost:3000](http://localhost:3000).
 | `DATABASE_URL_TEST` | Base aislada para pruebas de integración |
 | `NEXT_PUBLIC_APP_URL` | URL pública de desarrollo/despliegue |
 | `SESSION_COOKIE_NAME` | Nombre de la cookie opaca de sesión |
+| `ADMIN_NAME` | Nombre usado por el bootstrap no destructivo de producción |
+| `ADMIN_USERNAME` | Username usado por el bootstrap no destructivo de producción |
+| `ADMIN_PASSWORD` | Contraseña temporal para el bootstrap; no debe persistirse en Vercel |
 | `SEED_ADMIN_USERNAME` | Username del administrador creado por seed |
 | `SEED_ADMIN_PASSWORD` | Contraseña de desarrollo del administrador |
 | `SEED_READER_PASSWORD` | Contraseña común de los lectores ficticios |
 
 ## Administrador y seguridad
 
-No existe autorregistro. El administrador inicial se crea exclusivamente mediante el seed y puede crear las demás cuentas desde `/admin/users/new`. Las contraseñas se procesan con Argon2id; nunca se muestran ni exportan. Las sesiones guardan únicamente el SHA-256 de un token aleatorio, expiran en siete días y se invalidan al desactivar una cuenta o restablecer su contraseña.
+No existe autorregistro. En una base de producción vacía, crea el primer administrador y el catálogo de reacciones sin borrar datos:
 
-Al crear o revisar una historia, la persona que proporcionó las palabras debe seleccionarse entre los lectores registrados escribiendo `@username`. La revisión conserva su UUID como clave foránea; una desactivación posterior no rompe el historial.
+```powershell
+$env:ADMIN_NAME = "Administrador"
+$env:ADMIN_USERNAME = "admin"
+$env:ADMIN_PASSWORD = Read-Host "Contraseña de producción" -MaskInput
+npm.cmd run db:create-admin
+Remove-Item Env:ADMIN_NAME, Env:ADMIN_USERNAME, Env:ADMIN_PASSWORD
+```
+
+El comando se niega a crear una segunda cuenta administrativa y nunca reemplaza una contraseña existente. No uses `db:seed` en producción: ese comando elimina y recrea los datos de desarrollo.
+
+El administrador puede crear las demás cuentas desde `/admin/users/new`. Las contraseñas se procesan con Argon2id; nunca se muestran ni exportan. Las sesiones guardan únicamente el SHA-256 de un token aleatorio, expiran en siete días y se invalidan al desactivar una cuenta o restablecer su contraseña.
+
+Al crear o revisar una historia, la persona que proporcionó el prompt debe seleccionarse entre los lectores registrados escribiendo `@username`. La revisión conserva su UUID como clave foránea; una desactivación posterior no rompe el historial.
+
+Las historias anteriores conservan el formato `Palabra 1 + Palabra 2 + Emoción`. Todas las historias nuevas se crean con `Lugar + Objeto + Emoción`. Cada revisión registra explícitamente su tipo de prompt, por lo que ambos formatos pueden analizarse sin reinterpretar datos antiguos.
+
+Cada lector puede publicar un comentario por historia y editarlo posteriormente. Los comentarios son texto plano, se vinculan con la revisión comentada y son visibles para todos los lectores autenticados. El formulario anterior de ratings y reacciones ya no acepta respuestas nuevas.
+
+Desde `/requests`, un lector puede pedir una historia proponiendo `Lugar + Objeto + Emoción` y consultar el estado de sus peticiones. El administrador recibe las nuevas solicitudes en `/admin/requests`; al convertir una petición en historia, el prompt, el lector proponente y la historia quedan vinculados transaccionalmente. Las vistas de historias identifican al proponente únicamente mediante `@username`; los registros históricos sin vínculo muestran “No registrado”.
+
+Cada lector tiene uno de ocho colores seguros. Puede cambiarlo desde `/profile`, y el color se aplica inmediatamente a todas las tarjetas de historias cuyo prompt proporcionó. Los lectores existentes se distribuyen determinísticamente entre la paleta y las cuentas nuevas reciben el color menos utilizado.
 
 La autorización se comprueba en layouts, Server Actions, servicios y Route Handlers. React representa las historias como texto plano; no se admite HTML arbitrario.
 
@@ -82,7 +105,7 @@ En despliegue:
 npm run db:deploy
 ```
 
-La migración inicial también crea restricciones SQL de ratings/tiempo y la secuencia monotónica `story_code_seq` para códigos `HIS-*` no reutilizables.
+Las migraciones crean restricciones SQL de ratings históricos, tiempo, forma del prompt, longitud de comentarios y estados de peticiones, además de la secuencia monotónica `story_code_seq` para códigos `HIS-*` no reutilizables. La migración `20260828000000_place_object_comments` marca las revisiones existentes como históricas sin modificar sus palabras; `20260828010000_story_requests` añade la bandeja relacional de solicitudes y `20260828020000_user_colors` asigna la paleta de lectores sin alterar historias existentes.
 
 ## Pruebas y verificaciones
 
@@ -107,7 +130,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-El E2E recorre login administrativo, creación de lector e historia, publicación, evaluación del lector, protección de rutas, analytics y descarga del CSV combinado.
+El E2E recorre creación de lector, selección de color, envío de una petición, conversión de esa petición en historia, publicación, tarjeta coloreada, comentario compartido, analytics y descarga de `comments.csv` y `story-requests.csv`.
 
 ## Estructura
 
@@ -123,6 +146,8 @@ tests/e2e/        flujo MVP en navegador
 
 ## Datos y exportaciones
 
-El administrador puede descargar `stories.csv`, `users.csv`, `feedback.csv`, `reactions.csv` y `story-feedback-dataset.csv`. El dataset combinado usa una fila por evaluación, incorpora la revisión exacta que leyó cada persona y expone las reacciones en columnas one-hot. Fechas en UTC ISO-8601, IDs UUID estables y nombres de columna `snake_case`.
+El administrador puede descargar `stories.csv`, `users.csv`, `comments.csv` y `story-requests.csv`. Los CSV conservan también el color analítico del lector y del proveedor del prompt. Cada fila de peticiones conserva al lector, el prompt, su estado y la historia resultante; cada comentario incorpora el lector, la revisión exacta, el texto de la historia y el prompt correspondiente. Las exportaciones `feedback.csv`, `reactions.csv` y `story-feedback-dataset.csv` permanecen disponibles exclusivamente para los datos históricos del formulario anterior.
+
+Los CSV distinguen `prompt_type`, `place`, `object_word`, `word_1`, `word_2` y `emotion_word`. Usan fechas UTC ISO-8601, IDs UUID estables y nombres de columna `snake_case`.
 
 Los promedios nunca sustituyen las observaciones individuales. SELF_ASSESSMENT y LLM_ANALYSIS no se implementan aún; podrán relacionarse posteriormente mediante el `storyCode` inmutable.

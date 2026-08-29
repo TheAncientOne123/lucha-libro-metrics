@@ -1,9 +1,11 @@
 const exports = [
   ["Stories", "Identidad, estado y todas las revisiones de cada historia.", "stories"],
   ["Users", "Lectores, estado y timestamps; nunca incluye hashes.", "users"],
-  ["Feedback", "Una fila por evaluación individual.", "feedback"],
-  ["Reactions", "Formato largo: una fila por reacción seleccionada.", "reactions"],
-  ["Dataset combinado", "Una fila por evaluación con contenido, prompt y reacciones one-hot.", "story-feedback-dataset"],
+  ["Comments", "Una fila por comentario con la historia y revisión exactas.", "comments"],
+  ["Story requests", "Peticiones de lectores y su vínculo con la historia creada.", "story-requests"],
+  ["Feedback histórico", "Una fila por evaluación del formulario anterior.", "feedback"],
+  ["Reactions históricas", "Formato largo de las reacciones del formulario anterior.", "reactions"],
+  ["Dataset histórico combinado", "Evaluaciones anteriores con contenido, prompt y reacciones one-hot.", "story-feedback-dataset"],
 ] as const;
 
 export default function ExportPage() {
